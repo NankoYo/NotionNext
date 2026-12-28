@@ -5,8 +5,11 @@ jest.mock('notion-utils', () => ({
 }))
 
 import {
+  fetchNotionPageBlocks,
   formatNotionBlock,
+  getPageWithRetry,
   hasExpiredSignedUrls,
+  normalizeNotionPageId,
   preferStablePdfSignedUrls
 } from '@/lib/db/notion/getPostBlocks'
 import {
@@ -357,4 +360,30 @@ describe('formatNotionBlock', () => {
       expect(formatted['tab-a'].value.type).toBe('text')
     }
   )
+})
+
+describe('normalizeNotionPageId', () => {
+  const uuid = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+  const compact = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+
+  it('accepts dashed UUIDs and 32-character Notion ids', () => {
+    expect(normalizeNotionPageId(uuid)).toBe(uuid)
+    expect(normalizeNotionPageId(compact)).toBe(compact)
+  })
+
+  it('rejects numeric, placeholder, and missing page ids', () => {
+    expect(normalizeNotionPageId(1)).toBeNull()
+    expect(normalizeNotionPageId('1')).toBeNull()
+    expect(normalizeNotionPageId('')).toBeNull()
+    expect(normalizeNotionPageId(null)).toBeNull()
+    expect(normalizeNotionPageId(undefined)).toBeNull()
+  })
+})
+
+describe('fetchNotionPageBlocks invalid ids', () => {
+  it('returns null for the EmptyData placeholder id without calling Notion', async () => {
+    await expect(fetchNotionPageBlocks(1, 'slug-props-oops')).resolves.toBeNull()
+    await expect(fetchNotionPageBlocks('1', 'slug-props-oops')).resolves.toBeNull()
+    await expect(getPageWithRetry(1, 'slug-props-oops')).resolves.toBeNull()
+  })
 })

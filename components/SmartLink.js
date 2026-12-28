@@ -33,18 +33,20 @@ const filterLinkProps = props => {
 
 const SmartLink = ({ href, children, ...rest }) => {
   const LINK = siteConfig('LINK')
+  // Next.js Link calls formatUrl(href) and crashes prerender when href is missing.
+  const resolvedHref = href == null || href === '' ? '#' : href
 
   // 获取 URL 字符串用于判断是否是外链
   let urlString = ''
 
-  if (typeof href === 'string') {
-    urlString = href
+  if (typeof resolvedHref === 'string') {
+    urlString = resolvedHref
   } else if (
-    typeof href === 'object' &&
-    href !== null &&
-    typeof href.pathname === 'string'
+    typeof resolvedHref === 'object' &&
+    resolvedHref !== null &&
+    typeof resolvedHref.pathname === 'string'
   ) {
-    urlString = href.pathname
+    urlString = resolvedHref.pathname
   }
 
   const isExternal = urlString.startsWith('http') && !urlString.startsWith(LINK)
@@ -93,7 +95,9 @@ const SmartLink = ({ href, children, ...rest }) => {
   if (isExternal) {
     // 对于外部链接，必须是 string 类型
     const externalUrl =
-      typeof href === 'string' ? href : new URL(href.pathname, LINK).toString()
+      typeof resolvedHref === 'string'
+        ? resolvedHref
+        : new URL(resolvedHref.pathname, LINK).toString()
 
     return (
       <a
@@ -108,9 +112,9 @@ const SmartLink = ({ href, children, ...rest }) => {
 
   // 内部链接（可为对象形式）
   const mergedHref =
-    typeof href === 'string'
-      ? mergePreservedQueryForStringHref(href)
-      : mergePreservedQueryForObjectHref(href)
+    typeof resolvedHref === 'string'
+      ? mergePreservedQueryForStringHref(resolvedHref)
+      : mergePreservedQueryForObjectHref(resolvedHref)
 
   return (
     <Link href={mergedHref} {...filterLinkProps(rest)}>

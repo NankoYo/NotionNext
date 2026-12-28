@@ -57,6 +57,23 @@ const secret = 'regression-password'
 const digest = createHash('sha256').update(secret).digest('hex')
 const marker = 'PRIVATE_BODY_REGRESSION_MARKER'
 const options = { prefix: 'protected', locale: 'zh-CN' }
+
+function collectUndefinedPaths(value, path = 'props', found = []) {
+  if (value === undefined) {
+    found.push(path)
+    return found
+  }
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => collectUndefinedPaths(item, `${path}[${index}]`, found))
+    return found
+  }
+  if (value && typeof value === 'object') {
+    for (const [key, nested] of Object.entries(value)) {
+      collectUndefinedPaths(nested, `${path}.${key}`, found)
+    }
+  }
+  return found
+}
 const body = () => ({
   block: {
     [id]: {
@@ -205,10 +222,46 @@ it.each([
     const props = await resolvePostProps({ ...options, revalidateReason: phase === 'build' ? 'build' : undefined })
     expect(props.post.title).toBe('Title')
     expect(props.post.blockMap).toBeUndefined()
+    expect(props.prev).toBeNull()
+    expect(props.next).toBeNull()
+    expect(props.recommendPosts).toEqual([])
     expect(JSON.stringify(props)).not.toContain(marker)
     expect(JSON.stringify(props)).not.toContain(digest)
+    expect(collectUndefinedPaths(props)).toEqual([])
   }
 )
+
+it('serializes EmptyData oops fallback props when the placeholder id is not a Notion page id', async () => {
+  getOrSetDataWithCache.mockResolvedValue({
+    NOTION_CONFIG: {},
+    allPages: [
+      {
+        id: 1,
+        title: '无法获取Notion数据',
+        slug: 'oops',
+        type: 'Post',
+        status: 'Published',
+        tags: []
+      }
+    ],
+    latestPosts: [],
+    tagOptions: []
+  })
+  fetchNotionPageBlocks.mockResolvedValueOnce(null)
+
+  const props = await resolvePostProps({
+    prefix: 'oops',
+    locale: 'zh-CN',
+    revalidateReason: 'build'
+  })
+
+  expect(props.post.slug).toBe('oops')
+  expect(props.post.blockMap).toBeUndefined()
+  expect(props.prev).toBeNull()
+  expect(props.next).toBeNull()
+  expect(props.recommendPosts).toEqual([])
+  expect(collectUndefinedPaths(props)).toEqual([])
+})
 
 it.each(['build', 'export'])('retains only filtered public body data after post-processing fails during %s', async phase => {
   if (phase === 'export') process.env.EXPORT = 'true'
